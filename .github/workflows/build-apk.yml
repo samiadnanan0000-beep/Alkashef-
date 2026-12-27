@@ -266,6 +266,17 @@ jobs:
             echo "Generated fallback debug.keystore."
           fi
 
+      - name: Remove obsolete auth/Firestore files if still present on GitHub
+        shell: bash
+        run: |
+          rm -f \
+            app/src/main/java/com/example/auth/AuthHelper.kt \
+            app/src/main/java/com/example/ui/screens/AuthScreen.kt \
+            app/src/main/java/com/example/data/FirestoreErrorHandler.kt
+          rmdir app/src/main/java/com/example/auth 2>/dev/null || true
+          echo "Kotlin sources to compile:"
+          find app/src/main/java -type f -name '*.kt' | sort
+
       - name: Build Debug APK
         shell: bash
         run: |
@@ -366,16 +377,18 @@ jobs:
             LOG="/tmp/gradle-debug.log"
           fi
           if [ -n "${LOG}" ]; then
-            FIRST_ERR="$(grep -E "^(FAILURE:|e: |Caused by:|Execution failed for task|\* What went wrong:)" "${LOG}" | head -n 3 | tr '\n' ' ' | cut -c1-400 || true)"
+            CLEAN_LOG="/tmp/gradle-clean-errors.log"
+            sed "s|file://${GITHUB_WORKSPACE}/||g; s|${GITHUB_WORKSPACE}/||g" "${LOG}" > "${CLEAN_LOG}"
+            FIRST_ERR="$(grep -E "^(FAILURE:|e: |Caused by:|Execution failed for task|\* What went wrong:)" "${CLEAN_LOG}" | head -n 3 | tr '\n' ' ' | cut -c1-400 || true)"
             if [ -n "${FIRST_ERR}" ]; then
               echo "::error::${FIRST_ERR}"
             fi
             {
               echo "### ❌ Exact Gradle Error Log (${LOG})"
               echo '```text'
-              grep -n -E "^(FAILURE:|> |e: |Caused by:|Execution failed for task|\* What went wrong:|.*Exception:|.*Error:)" "${LOG}" | head -n 50 || true
-              echo "--- Last 40 lines ---"
-              tail -n 40 "${LOG}" || true
+              grep -E "^(FAILURE:|> |e: |Caused by:|Execution failed for task|\* What went wrong:|.*Exception:|.*Error:)" "${CLEAN_LOG}" | head -n 60 || true
+              echo "--- Last 35 lines ---"
+              tail -n 35 "${CLEAN_LOG}" || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
