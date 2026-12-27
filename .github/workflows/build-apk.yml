@@ -22,37 +22,64 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install required Android SDK components
+      - name: Configure pre-installed Android SDK & accept licenses
+        shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "build-tools;36.0.0" || true
-          sdkmanager --list > /tmp/sdk_list.txt 2>/dev/null || true
-          if grep -F -q "platforms;android-37.0" /tmp/sdk_list.txt; then
-            sdkmanager "platforms;android-37.0"
-          elif grep -F -q "platforms;android-37" /tmp/sdk_list.txt; then
-            sdkmanager "platforms;android-37"
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+
+          if [ -x "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
           else
-            LATEST_PLATFORM=$(awk '/platforms;android-/{print $1}' /tmp/sdk_list.txt | sort -V | tail -n 1)
-            echo "Fallback platform: ${LATEST_PLATFORM}"
-            if [ -n "${LATEST_PLATFORM}" ]; then
-              sdkmanager "${LATEST_PLATFORM}" || true
-            fi
+            # Fallback: find any installed cmdline-tools sdkmanager version
+            SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+
+          if [ -z "${SDKMANAGER}" ]; then
+            echo "::error::Could not locate sdkmanager under ${SDK_ROOT}"
+            exit 1
+          fi
+
+          echo "Using sdkmanager: ${SDKMANAGER}"
+          echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
+          # Accept all SDK licenses safely without SIGPIPE failing pipefail
+          { yes || true; } | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null 2>&1 || true
+
+          # Install platform-tools and matching Android API 37 platform if available
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install "platform-tools" >/dev/null 2>&1 || true
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --list > /tmp/sdk_list.txt 2>/dev/null || true
+
+          if grep -F -q "platforms;android-37.0" /tmp/sdk_list.txt; then
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install "platforms;android-37.0"
+          elif grep -F -q "platforms;android-37" /tmp/sdk_list.txt; then
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install "platforms;android-37"
+          else
+            echo "Note: android-37 platform not listed explicitly; Gradle will auto-download if needed."
+          fi
+
+          if grep -F -q "build-tools;37.0.0" /tmp/sdk_list.txt; then
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install "build-tools;37.0.0"
+          elif grep -F -q "build-tools;36.0.0" /tmp/sdk_list.txt; then
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install "build-tools;36.0.0"
           fi
           rm -f /tmp/sdk_list.txt
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
@@ -60,6 +87,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Prepare .env for Secrets Gradle Plugin
+        shell: bash
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
@@ -68,6 +96,7 @@ jobs:
           fi
 
       - name: Restore debug keystore
+        shell: bash
         run: |
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -88,13 +117,24 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Verify Debug APK exists
+      - name: Verify Debug APK & write summary
+        shell: bash
         run: |
-          ls -lh app/build/outputs/apk/debug/
-          test -n "$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          APK_FILE="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          if [ -z "${APK_FILE}" ]; then
+            echo "::error::No Debug APK found in app/build/outputs/apk/debug"
+            exit 1
+          fi
+          APK_SIZE="$(du -h "${APK_FILE}" | cut -f1)"
+          echo "Built: ${APK_FILE} (${APK_SIZE})"
+          {
+            echo "### Android Debug APK Ready"
+            echo "- **File:** \`${APK_FILE}\`"
+            echo "- **Size:** ${APK_SIZE}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: smart-detector-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -103,6 +143,7 @@ jobs:
 
       - name: Check if release signing secrets are configured
         id: release_check
+        shell: bash
         env:
           HAS_KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
           HAS_SP: ${{ secrets.STORE_PASSWORD != '' }}
@@ -117,6 +158,7 @@ jobs:
 
       - name: Decode release keystore
         if: steps.release_check.outputs.enabled == 'true'
+        shell: bash
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
@@ -136,7 +178,7 @@ jobs:
 
       - name: Upload Release APK artifact
         if: steps.release_check.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: smart-detector-release-apk
           path: app/build/outputs/apk/release/*.apk
