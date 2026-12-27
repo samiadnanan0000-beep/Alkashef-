@@ -3,8 +3,12 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - 'public/assets/**'
   pull_request:
     branches: [ main, master ]
+    paths-ignore:
+      - 'public/assets/**'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Support optional GitHub Secrets if Firebase config files were not committed
+          # Support secret injection OR uploaded google-services*.json anywhere in the repo (e.g. root or mobile rename like 'google-services (1).json')
           if [ ! -f app/google-services.json ]; then
             if [ -n "${GOOGLE_SERVICES_JSON_BASE64}" ]; then
               printf '%s' "${GOOGLE_SERVICES_JSON_BASE64}" | tr -d '\r\n ' | base64 -d > app/google-services.json
@@ -41,6 +45,13 @@ jobs:
             elif [ -n "${GOOGLE_SERVICES_JSON}" ]; then
               printf '%s' "${GOOGLE_SERVICES_JSON}" > app/google-services.json
               echo "Restored app/google-services.json from secret GOOGLE_SERVICES_JSON."
+            else
+              FOUND_GS="$(find . -maxdepth 4 -type f -iname '*google*services*.json*' -not -path './.git/*' -not -path '*/build/*' | head -n 1 || true)"
+              if [ -n "${FOUND_GS}" ]; then
+                mkdir -p app
+                cp "${FOUND_GS}" app/google-services.json
+                echo "Auto-located Firebase config at '${FOUND_GS}' and copied to app/google-services.json."
+              fi
             fi
           fi
 
@@ -64,12 +75,14 @@ jobs:
                 echo "- \`${f}\`"
               done
               echo ""
-              echo "**How to fix permanently / طريقة الحل النهائي (خطوة واحدة):**"
-              echo "1. Open your GitHub repo **Settings → Secrets and variables → Actions → New repository secret**."
-              echo "2. Name: \`GOOGLE_SERVICES_JSON\`"
-              echo "3. Value: paste the full contents of \`app/google-services.json\` from AI Studio, then click **Re-run all jobs**."
+              echo "**Files currently in repo root:**"
+              echo '```text'
+              ls -la . || true
+              echo "--- app/ ---"
+              ls -la app/ || true
+              echo '```'
               echo ""
-              echo "_(Or upload \`app/google-services.json\` directly into the \`app/\` folder in the repo.)_"
+              echo "**How to fix:** Upload \`google-services.json\` inside \`app/\` (or repo root), OR add Secret \`GOOGLE_SERVICES_JSON\` in **Settings → Secrets and variables → Actions**."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
