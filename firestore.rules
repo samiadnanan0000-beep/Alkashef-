@@ -1,0 +1,137 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isScore(v) {
+      return v is int && v >= 0 && v <= 100;
+    }
+
+    function isValidSpecs(s) {
+      return s is map &&
+        s.keys().hasAll([
+          'widthPx', 'heightPx', 'fileSizeBytes', 'aspectRatioLabel',
+          'sharpnessScore', 'clarityLabel', 'megapixels', 'socialReady', 'printA4Ready'
+        ]) &&
+        s.keys().hasOnly([
+          'widthPx', 'heightPx', 'fileSizeBytes', 'aspectRatioLabel',
+          'sharpnessScore', 'clarityLabel', 'megapixels', 'socialReady', 'printA4Ready'
+        ]) &&
+        s.widthPx is int && s.widthPx >= 0 && s.widthPx <= 50000 &&
+        s.heightPx is int && s.heightPx >= 0 && s.heightPx <= 50000 &&
+        s.fileSizeBytes is int && s.fileSizeBytes >= 0 && s.fileSizeBytes <= 200000000 &&
+        s.aspectRatioLabel is string && s.aspectRatioLabel.size() <= 40 &&
+        isScore(s.sharpnessScore) &&
+        s.clarityLabel is string && s.clarityLabel.size() <= 60 &&
+        (s.megapixels is number) && s.megapixels >= 0 && s.megapixels <= 1000 &&
+        s.socialReady is bool &&
+        s.printA4Ready is bool;
+    }
+
+    function isValidReview(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.preset in ['AUTO', 'INSTAGRAM_POST', 'INSTAGRAM_STORY', 'PRINT_A4', 'YOUTUBE_THUMB', 'UI_SCREEN', 'BANNER'] &&
+        data.strictness in ['QUICK', 'COMPREHENSIVE', 'STRICT'] &&
+        data.detectedLanguage is string && data.detectedLanguage.size() >= 1 && data.detectedLanguage.size() <= 60 &&
+        isScore(data.overallScore) &&
+        isScore(data.spellingScore) &&
+        isScore(data.logicScore) &&
+        isScore(data.resolutionScore) &&
+        isScore(data.dimensionsScore) &&
+        isScore(data.visualDesignScore) &&
+        data.summary is string && data.summary.size() <= 2000 &&
+        data.readinessVerdict in ['READY', 'NEEDS_FIXES', 'NOT_READY'] &&
+        isValidSpecs(data.specs) &&
+        data.recommendations is list && data.recommendations.size() <= 20 &&
+        (data.recommendations.size() == 0 || data.recommendations[0] is string) &&
+        data.issues is list && data.issues.size() <= 40 &&
+        (data.issues.size() == 0 || data.issues[0] is map) &&
+        data.unresolvedCount is int && data.unresolvedCount >= 0 && data.unresolvedCount <= 100 &&
+        data.criticalCount is int && data.criticalCount >= 0 && data.criticalCount <= 100 &&
+        (!('localImageUri' in data) || (data.localImageUri is string && data.localImageUri.size() <= 500)) &&
+        (!('contextNote' in data) || (data.contextNote is string && data.contextNote.size() <= 1000)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.role in ['USER', 'MODEL'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 6000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/reviews/{reviewId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(reviewId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(reviewId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'preset', 'strictness', 'detectedLanguage',
+          'overallScore', 'spellingScore', 'logicScore', 'resolutionScore',
+          'dimensionsScore', 'visualDesignScore', 'summary', 'readinessVerdict',
+          'specs', 'recommendations', 'issues', 'unresolvedCount', 'criticalCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'preset', 'strictness', 'detectedLanguage',
+          'overallScore', 'spellingScore', 'logicScore', 'resolutionScore',
+          'dimensionsScore', 'visualDesignScore', 'summary', 'readinessVerdict',
+          'specs', 'recommendations', 'issues', 'unresolvedCount', 'criticalCount',
+          'localImageUri', 'contextNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidReview(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(reviewId) &&
+        isValidReview(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'issues', 'unresolvedCount', 'readinessVerdict', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(reviewId);
+
+      match /messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(reviewId) && isValidId(messageId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(reviewId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'role', 'text', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'role', 'text', 'createdAt']) &&
+          isValidMessage(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(reviewId) && isValidId(messageId);
+      }
+    }
+  }
+}

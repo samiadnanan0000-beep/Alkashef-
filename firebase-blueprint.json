@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "DesignReview": {
+      "title": "DesignReview",
+      "description": "A comprehensive AI and on-device technical design review report owned by a single user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "title": { "type": "string", "description": "Short Arabic or multilingual title describing the design" },
+        "preset": {
+          "type": "string",
+          "enum": ["AUTO", "INSTAGRAM_POST", "INSTAGRAM_STORY", "PRINT_A4", "YOUTUBE_THUMB", "UI_SCREEN", "BANNER"]
+        },
+        "strictness": {
+          "type": "string",
+          "enum": ["QUICK", "COMPREHENSIVE", "STRICT"]
+        },
+        "detectedLanguage": { "type": "string", "description": "Primary detected language(s) inside the design" },
+        "overallScore": { "type": "integer", "description": "0..100 overall score" },
+        "spellingScore": { "type": "integer", "description": "0..100 spelling & grammar score" },
+        "logicScore": { "type": "integer", "description": "0..100 logical consistency score" },
+        "resolutionScore": { "type": "integer", "description": "0..100 clarity & resolution score" },
+        "dimensionsScore": { "type": "integer", "description": "0..100 dimensions & framing score" },
+        "visualDesignScore": { "type": "integer", "description": "0..100 visual design & hierarchy score" },
+        "summary": { "type": "string", "description": "Executive summary of the design review" },
+        "readinessVerdict": {
+          "type": "string",
+          "enum": ["READY", "NEEDS_FIXES", "NOT_READY"]
+        },
+        "specs": { "type": "object", "description": "Actual on-device measured pixel dimensions and sharpness telemetry" },
+        "recommendations": { "type": "array", "description": "Prioritized improvement recommendations (max 20)" },
+        "issues": { "type": "array", "description": "Detected spelling, logic, layout, contrast, and resolution issues (max 40)" },
+        "unresolvedCount": { "type": "integer", "description": "Count of issues still PENDING user review" },
+        "criticalCount": { "type": "integer", "description": "Count of CRITICAL severity issues" },
+        "localImageUri": { "type": "string", "description": "Optional device-local image URI string for thumbnail/preview" },
+        "contextNote": { "type": "string", "description": "Optional user-provided review context or reference text" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "preset",
+        "strictness",
+        "detectedLanguage",
+        "overallScore",
+        "spellingScore",
+        "logicScore",
+        "resolutionScore",
+        "dimensionsScore",
+        "visualDesignScore",
+        "summary",
+        "readinessVerdict",
+        "specs",
+        "recommendations",
+        "issues",
+        "unresolvedCount",
+        "criticalCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReviewMessage": {
+      "title": "ReviewMessage",
+      "description": "A single turn in the interactive AI review conversation for a specific design report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "role": { "type": "string", "enum": ["USER", "MODEL"] },
+        "text": { "type": "string", "description": "Message text content" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/DesignReview" },
+      "description": "User-owned design review reports and embedded findings."
+    },
+    "/users/{userId}/reviews/{reviewId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ReviewMessage" },
+      "description": "User-owned interactive AI Q&A messages scoped to a design review."
+    }
+  }
+}

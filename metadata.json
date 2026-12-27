@@ -1,0 +1,6 @@
+{
+  "name": "الكاشف الذكي",
+  "description": "مراجع تصاميم ذكي يصطاد الأخطاء الإملائية والمنطقية بأي لغة ويفحص المقاسات والدقة والوضوح مع مراجعة تفاعلية بالذكاء الاصطناعي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
