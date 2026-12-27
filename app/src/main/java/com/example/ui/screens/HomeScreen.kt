@@ -68,7 +68,6 @@ fun HomeScreen(
     selectedPreset: DesignPreset,
     selectedStrictness: AuditStrictness,
     contextNote: String,
-    userDisplayName: String,
     onSelectPreset: (DesignPreset) -> Unit,
     onSelectStrictness: (AuditStrictness) -> Unit,
     onContextNoteChange: (String) -> Unit,
@@ -103,7 +102,7 @@ fun HomeScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = if (userDisplayName.isNotBlank()) "أهلاً، $userDisplayName" else "أهلاً بك",
+                            text = "مرحباً بك",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

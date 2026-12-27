@@ -89,7 +89,7 @@ fun HistoryScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "جميع تقارير الفحص المحفوظة في حسابك للمقارنة والرجوع إليها.",
+                        text = "جميع تقارير الفحص المحفوظة محلياً على جهازك للمقارنة والرجوع إليها.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

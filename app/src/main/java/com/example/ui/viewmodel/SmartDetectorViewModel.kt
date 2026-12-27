@@ -23,7 +23,6 @@ import com.example.data.ReadinessVerdict
 import com.example.data.ReviewMessage
 import com.example.data.UserPreferences
 import com.example.ui.theme.ThemeMode
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +45,7 @@ sealed interface ReviewsListState {
 enum class AnalysisStage(val labelAr: String, val stepIndex: Int) {
     MEASURING("قياس الأبعاد والدقة والوضوح محلياً...", 0),
     AI_INSPECTING("فحص الإملاء والمنطق والتصميم بالذكاء الاصطناعي...", 1),
-    SAVING("بناء المؤشرات وحفظ التقرير السحابي...", 2)
+    SAVING("بناء المؤشرات وحفظ التقرير محلياً...", 2)
 }
 
 sealed interface InspectionState {
@@ -77,13 +76,9 @@ class SmartDetectorViewModel(
     val reviewsState: StateFlow<ReviewsListState> = reviewRepo.observeReviews()
         .map<List<DesignReview>, ReviewsListState> { ReviewsListState.Success(it) }
         .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.e(TAG, "Failed observing reviews", rootError)
-            emit(ReviewsListState.Error(rootError.localizedMessage ?: "تعذر تحميل سجل المراجعات."))
+            if (error is CancellationException) throw error
+            Log.e(TAG, "Failed observing local reviews", error)
+            emit(ReviewsListState.Error(error.localizedMessage ?: "تعذر تحميل سجل المراجعات."))
         }
         .stateIn(
             scope = viewModelScope,
@@ -279,7 +274,7 @@ class SmartDetectorViewModel(
             val saveResult = reviewRepo.createReview(analyzedReview)
             val savedReview = saveResult.getOrElse { error ->
                 // Still show the completed analysis while surfacing the save warning
-                _actionError.value = "تم التحليل بنجاح ولكن تعذر حفظ التقرير سحابياً: ${error.localizedMessage ?: ""}"
+                _actionError.value = "تم التحليل بنجاح ولكن تعذر حفظ التقرير على الجهاز: ${error.localizedMessage ?: ""}"
                 analyzedReview
             }
 
@@ -330,10 +325,7 @@ class SmartDetectorViewModel(
         messagesJob = viewModelScope.launch {
             reviewRepo.observeMessages(reviewId)
                 .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
+                    if (error is CancellationException) throw error
                     Log.e(TAG, "Failed observing chat messages", error)
                 }
                 .collect { list ->
@@ -369,7 +361,7 @@ class SmartDetectorViewModel(
             viewModelScope.launch {
                 val res = reviewRepo.updateIssuesAndVerdict(review.id, updatedIssues, updatedVerdict)
                 if (res.isFailure) {
-                    _actionError.value = "تعذر مزامنة التعديل مع السحابة."
+                    _actionError.value = "تعذر حفظ التعديل على الجهاز."
                 }
             }
         }
@@ -388,7 +380,6 @@ class SmartDetectorViewModel(
             val currentHistory = _messages.value
             val optimisticUser = ReviewMessage(
                 id = "local_${System.currentTimeMillis()}",
-                userId = activeReview.userId,
                 role = MessageRole.USER.name,
                 text = trimmed
             )
@@ -416,7 +407,6 @@ class SmartDetectorViewModel(
                     if (activeReview.id.isBlank()) {
                         _messages.value = _messages.value + ReviewMessage(
                             id = "local_m_${System.currentTimeMillis()}",
-                            userId = activeReview.userId,
                             role = MessageRole.MODEL.name,
                             text = reply
                         )
@@ -435,7 +425,7 @@ class SmartDetectorViewModel(
         viewModelScope.launch {
             val res = reviewRepo.deleteReview(reviewId)
             if (res.isFailure) {
-                _actionError.value = "تعذر حذف التقرير من السحابة."
+                _actionError.value = "تعذر حذف التقرير من الجهاز."
             }
         }
     }

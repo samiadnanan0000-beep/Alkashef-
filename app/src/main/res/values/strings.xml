@@ -4,7 +4,6 @@
     <string name="nav_home">الكاشف</string>
     <string name="nav_history">السجل</string>
     <string name="nav_settings">الإعدادات</string>
-    <string name="action_sign_in_google">المتابعة بحساب Google</string>
     <string name="action_pick_gallery">اختيار تصميم من المعرض</string>
     <string name="action_capture_camera">التقاط بالكاميرا</string>
     <string name="action_retry">إعادة المحاولة</string>
@@ -12,7 +11,6 @@
     <string name="action_share_report">مشاركة التقرير</string>
     <string name="action_accept_fix">اعتماد التصحيح</string>
     <string name="action_dismiss_issue">تجاهل</string>
-    <string name="action_sign_out">تسجيل الخروج</string>
     <string name="error_camera_denied">تم رفض صلاحية الكاميرا. يمكنك تفعيلها من الإعدادات أو اختيار صورة من المعرض.</string>
     <string name="cd_app_logo">شعار الكاشف الذكي</string>
     <string name="cd_hero_illustration">رسم توضيحي للوحة فحص التصاميم</string>

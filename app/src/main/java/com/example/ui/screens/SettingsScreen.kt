@@ -19,16 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,11 +44,8 @@ import com.example.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
-    userName: String,
-    userEmail: String,
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectDefaultStrictness: (AuditStrictness) -> Unit,
-    onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val sem = LocalSemanticColors.current
@@ -74,7 +69,7 @@ fun SettingsScreen(
                 )
             }
 
-            // Account card
+            // Local storage info card
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -94,21 +89,21 @@ fun SettingsScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.AccountCircle,
+                                    imageVector = Icons.Rounded.PhoneAndroid,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(28.dp)
                                 )
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = userName.ifBlank { "مستخدم الكاشف الذكي" },
+                                text = "حفظ محلي بدون حساب",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = userEmail.ifBlank { "حساب Google مرتبط" },
+                                text = "تُحفظ تقارير المراجعة والمحادثات مباشرة على جهازك دون الحاجة لتسجيل الدخول.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -236,32 +231,6 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
-            }
-
-            // Sign out
-            item {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, sem.errorAccent.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("sign_out_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Logout,
-                        contentDescription = null,
-                        tint = sem.errorAccent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "تسجيل الخروج",
-                        color = sem.errorAccent,
-                        fontWeight = FontWeight.SemiBold
-                    )
                 }
             }
 

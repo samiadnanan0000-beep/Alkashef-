@@ -1,10 +1,6 @@
 package com.example.data
 
 import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
 
 enum class DesignPreset(
     val labelAr: String,
@@ -97,7 +93,6 @@ enum class MessageRole {
 }
 
 @Keep
-@IgnoreExtraProperties
 data class ImageSpecs(
     val widthPx: Int = 0,
     val heightPx: Int = 0,
@@ -111,7 +106,6 @@ data class ImageSpecs(
 )
 
 @Keep
-@IgnoreExtraProperties
 data class DesignIssue(
     val issueId: String = "",
     val pinNumber: Int = 1,
@@ -139,10 +133,8 @@ data class DesignIssue(
 }
 
 @Keep
-@IgnoreExtraProperties
 data class DesignReview(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
     val title: String = "",
     val preset: String = DesignPreset.AUTO.name,
     val strictness: String = AuditStrictness.COMPREHENSIVE.name,
@@ -162,8 +154,8 @@ data class DesignReview(
     val criticalCount: Int = 0,
     val localImageUri: String = "",
     val contextNote: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun presetEnum(): DesignPreset = DesignPreset.fromRaw(preset)
     fun strictnessEnum(): AuditStrictness = AuditStrictness.fromRaw(strictness)
@@ -171,13 +163,11 @@ data class DesignReview(
 }
 
 @Keep
-@IgnoreExtraProperties
 data class ReviewMessage(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
     val role: String = MessageRole.MODEL.name,
     val text: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis()
 ) {
     fun roleEnum(): MessageRole = MessageRole.fromRaw(role)
 }

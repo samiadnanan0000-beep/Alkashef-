@@ -58,21 +58,42 @@ jobs:
             MSG="Missing required Firebase config file(s): ${MISSING[*]}"
             echo "::error::${MSG}"
             {
-              echo "### ❌ Build Stopped: Missing Firebase Config"
-              echo "The following required file(s) are missing from the repository:"
+              echo "### ❌ Build Stopped: Missing Firebase Config / ملف إعدادات Firebase مفقود"
+              echo "The following required file(s) are missing from the GitHub repository:"
               for f in "${MISSING[@]}"; do
                 echo "- \`${f}\`"
               done
               echo ""
-              echo "Commit & push them from AI Studio, or add GitHub Secrets (\`GOOGLE_SERVICES_JSON_BASE64\` / \`FIREBASE_APPLET_CONFIG_XML\`)."
+              echo "**How to fix permanently / طريقة الحل النهائي (خطوة واحدة):**"
+              echo "1. Open your GitHub repo **Settings → Secrets and variables → Actions → New repository secret**."
+              echo "2. Name: \`GOOGLE_SERVICES_JSON\`"
+              echo "3. Value: paste the full contents of \`app/google-services.json\` from AI Studio, then click **Re-run all jobs**."
+              echo ""
+              echo "_(Or upload \`app/google-services.json\` directly into the \`app/\` folder in the repo.)_"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
           python3 - <<'PYEOF'
-          import json, sys, xml.etree.ElementTree as ET
-          with open("app/google-services.json", "r", encoding="utf-8") as fh:
-              data = json.load(fh)
+          import json, sys, os, xml.etree.ElementTree as ET
+
+          def fail(msg):
+              print(f"::error::{msg}")
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as sf:
+                      sf.write(f"### ❌ Invalid Firebase Config\n- {msg}\n")
+              sys.exit(1)
+
+          try:
+              with open("app/google-services.json", "r", encoding="utf-8-sig") as fh:
+                  data = json.load(fh)
+          except Exception as e:
+              fail(f"app/google-services.json is not valid JSON: {e}")
+
+          if not data.get("project_info", {}).get("project_id"):
+              fail("app/google-services.json is missing project_info.project_id")
+
           pkg = "com.aistudio.smartdetector.qxvkmw"
           matched = None
           for c in data.get("client", []):
@@ -80,18 +101,19 @@ jobs:
                   matched = c
                   break
           if matched is None:
-              print(f"::error::app/google-services.json is missing package {pkg}")
-              sys.exit(1)
-          has_web_client = any(o.get("client_type") == 3 and o.get("client_id") for o in matched.get("oauth_client", []))
-          if not has_web_client:
-              print(f"::error::app/google-services.json is missing Web OAuth client (client_type 3) for {pkg} needed for default_web_client_id")
-              sys.exit(1)
-          tree = ET.parse("app/src/main/res/values/firebase_applet_config.xml")
+              fail(f"app/google-services.json is missing package {pkg}")
+          if not matched.get("client_info", {}).get("mobilesdk_app_id"):
+              fail(f"app/google-services.json is missing mobilesdk_app_id for {pkg}")
+          if not any(k.get("current_key") for k in matched.get("api_key", [])):
+              fail(f"app/google-services.json is missing api_key.current_key for {pkg}")
+
+          try:
+              tree = ET.parse("app/src/main/res/values/firebase_applet_config.xml")
+          except Exception as e:
+              fail(f"firebase_applet_config.xml is not valid XML: {e}")
           names = {el.attrib.get("name") for el in tree.getroot().findall("string")}
-          for req in ("firestore_database_id", "recaptcha_site_key"):
-              if req not in names:
-                  print(f"::error::firebase_applet_config.xml is missing string '{req}'")
-                  sys.exit(1)
+          if "recaptcha_site_key" not in names:
+              fail("firebase_applet_config.xml is missing string 'recaptcha_site_key'")
           print("Firebase config files verified OK.")
           PYEOF
 
