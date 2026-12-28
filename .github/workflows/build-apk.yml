@@ -313,38 +313,54 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Check if release signing secrets are configured
-        id: release_check
+      - name: Prepare release signing keystore
+        id: release_signing
         shell: bash
         env:
           HAS_KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
           HAS_SP: ${{ secrets.STORE_PASSWORD != '' }}
           HAS_KP: ${{ secrets.KEY_PASSWORD != '' }}
-        run: |
-          if [ "$HAS_KS" = "true" ] && [ "$HAS_SP" = "true" ] && [ "$HAS_KP" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets not set — skipping signed release APK."
-          fi
-
-      - name: Decode release keystore
-        if: steps.release_check.outputs.enabled == 'true'
-        shell: bash
-        env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
-          echo "KEYSTORE_PATH=$RUNNER_TEMP/my-upload-key.jks" >> "$GITHUB_ENV"
+          set -euo pipefail
+          if [ "$HAS_KS" = "true" ] && [ "$HAS_SP" = "true" ] && [ "$HAS_KP" = "true" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "mode=user-secret" >> "$GITHUB_OUTPUT"
+            echo "Using release keystore from repository secrets."
+          else
+            umask 077
+            rm -f "$RUNNER_TEMP/ci-release-key.jks" "$RUNNER_TEMP/ci-release-pw"
+            GEN_PW="$(openssl rand -hex 16)"
+            echo "::add-mask::${GEN_PW}"
+            keytool -genkeypair \
+              -keystore "$RUNNER_TEMP/ci-release-key.jks" \
+              -storepass "${GEN_PW}" \
+              -alias upload \
+              -keypass "${GEN_PW}" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Smart Detector,O=Alkashef,C=US"
+            printf '%s' "${GEN_PW}" > "$RUNNER_TEMP/ci-release-pw"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/ci-release-key.jks" >> "$GITHUB_ENV"
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+            echo "Release secrets not configured — generated ephemeral CI release keystore (alias=upload)."
+          fi
 
       - name: Build Signed Release APK
-        if: steps.release_check.outputs.enabled == 'true'
         shell: bash
         env:
+          SIGNING_MODE: ${{ steps.release_signing.outputs.mode }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          set -o pipefail
+          set -euo pipefail
+          if [ "${SIGNING_MODE}" = "ephemeral" ]; then
+            STORE_PASSWORD="$(cat "$RUNNER_TEMP/ci-release-pw")"
+            KEY_PASSWORD="${STORE_PASSWORD}"
+            export STORE_PASSWORD KEY_PASSWORD
+          fi
           ./gradlew :app:assembleRelease \
             --no-daemon \
             --no-configuration-cache \
@@ -354,11 +370,29 @@ jobs:
             2>&1 | tee /tmp/gradle-release.log
 
       - name: Clean up release keystore
-        if: always() && steps.release_check.outputs.enabled == 'true'
-        run: rm -f "$RUNNER_TEMP/my-upload-key.jks"
+        if: always()
+        run: rm -f "$RUNNER_TEMP/my-upload-key.jks" "$RUNNER_TEMP/ci-release-key.jks" "$RUNNER_TEMP/ci-release-pw"
+
+      - name: Verify Release APK & write summary
+        shell: bash
+        run: |
+          APK_FILE="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          if [ -z "${APK_FILE}" ]; then
+            echo "::error::No Release APK found in app/build/outputs/apk/release"
+            exit 1
+          fi
+          APK_SIZE="$(du -h "${APK_FILE}" | cut -f1)"
+          echo "Built: ${APK_FILE} (${APK_SIZE})"
+          {
+            echo "### ✅ Android Release APK Ready (النسخة النهائية الموصى بها)"
+            echo "- **Artifact:** \`smart-detector-release-apk\`"
+            echo "- **File:** \`${APK_FILE}\`"
+            echo "- **Size:** ${APK_SIZE}"
+            echo "- **App Check:** Uses \`RecaptchaAppCheckProviderFactory\` (no debug token needed on real phones)."
+            echo "- **Note:** Uninstall any older Debug APK first before installing Release because the signing key differs."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Release APK artifact
-        if: steps.release_check.outputs.enabled == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: smart-detector-release-apk
@@ -371,7 +405,11 @@ jobs:
         shell: bash
         run: |
           LOG=""
-          if [ -f "/tmp/gradle-release.log" ]; then
+          if [ -f "/tmp/gradle-release.log" ] && grep -qE "^(FAILURE:|BUILD FAILED)" /tmp/gradle-release.log; then
+            LOG="/tmp/gradle-release.log"
+          elif [ -f "/tmp/gradle-debug.log" ] && grep -qE "^(FAILURE:|BUILD FAILED)" /tmp/gradle-debug.log; then
+            LOG="/tmp/gradle-debug.log"
+          elif [ -f "/tmp/gradle-release.log" ]; then
             LOG="/tmp/gradle-release.log"
           elif [ -f "/tmp/gradle-debug.log" ]; then
             LOG="/tmp/gradle-debug.log"
@@ -392,4 +430,3 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
-

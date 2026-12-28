@@ -67,3 +67,42 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }
+
+fun getAppCheckDebugToken(context: Context): String? {
+    if (!BuildConfig.DEBUG) return null
+    return try {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val prefs = context.getSharedPreferences(
+            "$DEBUG_STORE_PREFIX$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        prefs.getString(DEBUG_SECRET_KEY, null)?.takeIf { it.isNotBlank() }
+    } catch (e: Exception) {
+        Log.w(TAG, "Unable to read App Check debug token", e)
+        null
+    }
+}
+
+fun isAppCheckError(error: Throwable?): Boolean {
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 5) {
+        val msg = current.message.orEmpty().lowercase()
+        if ("app check" in msg ||
+            "appcheck" in msg ||
+            "attestation" in msg ||
+            "token is invalid" in msg ||
+            "recaptcha" in msg ||
+            ("403" in msg && ("firebase" in msg || "forbidden" in msg || "token" in msg))
+        ) {
+            return true
+        }
+        current = current.cause
+        depth++
+    }
+    return false
+}
+

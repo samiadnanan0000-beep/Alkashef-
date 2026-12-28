@@ -2,6 +2,8 @@ package com.example.data
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.BuildConfig
+import com.example.core.isAppCheckError
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -175,6 +177,21 @@ class DesignReviewAiRepository {
         return false
     }
 
+    private fun mapAiError(e: Exception): Exception {
+        if (isAppCheckError(e)) {
+            val arabicMessage = if (BuildConfig.DEBUG) {
+                "تعذر التحقق من صلاحية التطبيق (Firebase App Check).\n" +
+                    "هذه نسخة Debug مثبتة خارج المحاكي، لذلك رمز التحقق العشوائي غير مسجل.\n" +
+                    "استخدم نسخة Release النهائية (smart-detector-release-apk) أو انسخ رمز التحقق أدناه وأضفه في Firebase Console ← App Check ← Manage debug tokens."
+            } else {
+                "تعذر التحقق من صلاحية التطبيق (Firebase App Check / reCAPTCHA).\n" +
+                    "تأكد من اتصال الإنترنت وصحة التاريخ والوقت وتحديث خدمات Google Play، ثم أعد المحاولة."
+            }
+            return Exception(arabicMessage, e)
+        }
+        return e
+    }
+
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
@@ -264,7 +281,7 @@ class DesignReviewAiRepository {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to analyze design", e)
-            Result.failure(e)
+            Result.failure(mapAiError(e))
         }
     }
 
@@ -337,7 +354,7 @@ class DesignReviewAiRepository {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Review chat failed", e)
-            Result.failure(e)
+            Result.failure(mapAiError(e))
         }
     }
 
